@@ -1,61 +1,54 @@
-﻿using Core.Domain;
+﻿using Core;
+using Core.Abstractions;
+using Core.Services;
+using Core.Storage;
 
-Console.WriteLine("=== Сценарій 1: успіх ===");
-Product product = Product.Create("P-001", "sku-001", "Цемент М400 25кг", "шт", 100);
-Console.WriteLine(product);
+// 1. COMPOSITION ROOT: Вирішуємо, яке сховище використовувати
+bool useFile = args.Contains("--file");
+string dataPath = Path.Combine(AppContext.BaseDirectory, "data", "catalog.json");
 
-product.RegisterArrival(50);
-product.Issue(30);
-Console.WriteLine(product);
+ICatalogStore store = useFile 
+    ? new FileCatalogStore(dataPath) 
+    : new InMemoryCatalogStore(SampleData.Products());
 
-Console.WriteLine();
-Console.WriteLine("=== Сценарій 2: порушення інваріантів ===");
+// Створюємо сервіс. Він навіть не здогадується, яке саме сховище ми йому дали!
+var service = new CatalogService(store);
 
-TryDo("видача більша за залишок", () => product.Issue(1000));
-TryDo("порожній SKU", () => Product.Create("P-002", " ", "Пісок", "т", 10));
-TryDo("від'ємний залишок", () => Product.Create("P-003", "SKU-003", "Цегла", "шт", -5));
+Console.WriteLine($"[Режим] Сховище: {store.GetType().Name}");
+Console.WriteLine(new string('-', 40));
 
-// Перевірка, що стан не змінився після помилок
-Console.WriteLine($"\n[Перевірка] Залишок після всіх помилок: {product.Quantity} (має бути 120)");
-
-
-Console.WriteLine("\n=== Додаткове завдання 3: Статуси та переходи ===");
-Product statusProduct = Product.Create("P-001", "SKU-001", "Цемент", "шт", 100);
-Console.WriteLine($"Створено: Статус = {statusProduct.Status}");
-
-statusProduct.ChangeStatus(ProductStatus.Active);
-Console.WriteLine($"Змінено на Active: Статус = {statusProduct.Status}");
-
-TryDo("Недопустимий перехід (Active -> Draft)", () => statusProduct.ChangeStatus(ProductStatus.Draft));
-
-Console.WriteLine("\n=== Додаткове завдання 1: Зв'язок з тижнем 3 (DTO -> Domain) ===");
-// Симулюємо результат імпорту з тижня 3: 1 хороший DTO, 1 поганий (порушує інваріант)
-var goodDto = new Core.Dto.ProductDto("P-GOOD", "SKU-GOOD", "Хороший", "шт", 50);
-var badDto = new Core.Dto.ProductDto("P-BAD", "", "Поганий", "шт", -10); // Порожній SKU і від'ємна кількість
-var dtoResult = new Core.Dto.ImportResult<Core.Dto.ProductDto>(
-    new[] { goodDto, badDto }, 
-    new[] { "рядок 99: синтаксична помилка CSV" } // Помилка ще з етапу читання файлу
-);
-
-// Викликаємо наш новий метод
-var domainResult = Core.Import.ProductCsvImporter.ToDomain(dtoResult);
-
-Console.WriteLine($"Успішно перетворено на сутності: {domainResult.Items.Count}");
-Console.WriteLine($"Всього помилок (синтаксис + інваріанти): {domainResult.Errors.Count}");
-foreach (var err in domainResult.Errors)
+// 2. СЦЕНАРІЙ 1: Успіх
+try 
 {
-    Console.WriteLine($" ! {err}");
+    Console.WriteLine("\n=== Сценарій 1: успіх ===");
+    
+    // Додаємо новий товар
+    var product = service.Add("SKU-101", "Кабель UTP cat6", "м", 50);
+    Console.WriteLine($"Створено: {product}");
+    
+    // Робимо прихід товару
+    service.Receive(product.Id, 25);
+    Console.WriteLine($"Після приходу (25): {service.Find(product.Id)}");
+    
+    // Виводимо весь каталог
+    Console.WriteLine("\nВесь каталог:");
+    foreach (var p in service.All())
+    {
+        Console.WriteLine($" {p.Id} {p.Sku,-10} {p.Name,-25} {p.Quantity,5} {p.Unit}");
+    }
 }
-// Локальна функція для обробки винятків
-static void TryDo(string title, Action action)
+catch (Exception ex)
 {
-    try
-    {
-        action();
-        Console.WriteLine($" {title}: виняток НЕ спрацював — інваріант відсутній!");
-    }
-    catch (Exception ex)
-    {
-        Console.WriteLine($" {title}: {ex.GetType().Name} — {ex.Message}");
-    }
+    Console.WriteLine($"Помилка в сценарії 1: {ex.Message}");
+}
+
+// 3. СЦЕНАРІЙ 2: Порушення правил (Спроба отримати неіснуючий товар)
+try
+{
+    Console.WriteLine("\n=== Сценарій 2: порушення правил ===");
+    service.Receive("NON-EXISTENT-ID", 10);
+}
+catch (InvalidOperationException ex)
+{
+    Console.WriteLine($" [Очікувана помилка] {ex.Message}");
 }

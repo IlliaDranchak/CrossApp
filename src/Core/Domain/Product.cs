@@ -17,10 +17,10 @@ public sealed class Product
     public string Name { get; }
     public string Unit { get; }
     
-    // Властивість-вираз, яка читає приватне поле
+    // Властивість-вираз
     public int Quantity => _quantity;
 
-    // Приватний конструктор: зовнішній код не може викликати new Product(...)
+    // Приватний конструктор
     private Product(string id, string sku, string name, string unit, int quantity)
     {
         Id = id;
@@ -82,7 +82,7 @@ public sealed class Product
 
     public void ChangeStatus(ProductStatus newStatus)
     {
-        // Перевірка допустимих переходів через кортежі та switch expression
+        // Перевірка допустимих переходів 
         bool allowed = (_status, newStatus) switch
         {
             (ProductStatus.Draft, ProductStatus.Active) => true,
