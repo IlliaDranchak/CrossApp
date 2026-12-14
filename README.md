@@ -87,3 +87,23 @@ dotnet run --project src/Cli
 ### Сценарії роботи
 - `dotnet run --project src/Cli` — режим пам'яті (`InMemoryCatalogStore`), дані не зберігаються.
 - `dotnet run --project src/Cli -- --file` — файловий режим (`FileCatalogStore`), дані зберігаються в `data/catalog.json`.
+
+## Лабораторна робота 6: Доменні події, делегати Action/Func, лямбди
+
+### Мета
+Реалізувати механізм сповіщення зовнішнього коду про зміни стану без залежності доменного шару від способу оброблення цих сповіщень.
+
+### Компоненти
+- **Типи подій** (`Core/Events`):
+  - `CatalogChangeKind` — enum виду зміни (`Added`, `Received`, `Issued`, `Removed`).
+  - `CatalogChangedEventArgs` — дані події (Id, Kind, Delta, QuantityAfter, At). Успадковується від `EventArgs`.
+- **Подія в сервісі**: `public event EventHandler<CatalogChangedEventArgs>? Changed` у `CatalogService`. Піднімається через `Changed?.Invoke(...)` лише після успішної зміни стану.
+- **Підписники в Cli**:
+  - Локальний метод `OnCatalogChanged` — виводить у консоль і записує в `logs/app.log`. Можна відписатися через `-=`.
+  - Лямбда `(_, _) => changes++` — лічильник подій із замиканням над зовнішньою змінною.
+- **Делегат Func**: метод `FindAll(Func<Product, bool> predicate)` — повертає відфільтрований список. Використовується замість події, бо потрібен результат.
+
+### Сценарії
+- `dotnet run --project src/Cli` — підписка, 3 успішні операції, відписка, тиха операція, сценарій відмови, пошук через `FindAll`.
+- `logs/app.log` — формується через `Path.Combine(AppContext.BaseDirectory, "logs", "app.log")`, каталог створюється кодом.
+
